@@ -230,11 +230,11 @@ table.dt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numer
   <div class="insights" id="ins-esp"></div>
   <div class="g2">
     <div class="card"><h3>Avance por UGEL</h3><p class="sub">% de estudiantes con especialidad</p><div class="chart" id="c-esp-ugel"></div></div>
-    <div class="card"><h3>IIEE por nivel de avance</h3><p class="sub">Número de IIEE en cada tramo de avance</p><div class="chart" id="c-esp-tramo"></div></div>
+    <div class="card"><h3>IIEE por estado de avance</h3><p class="sub">Número de IIEE en cada estado · clic en una barra para filtrar el detalle</p><div class="chart" id="c-esp-tramo"></div></div>
   </div>
   <div class="card" style="margin-top:16px">
     <h3>Detalle por IE</h3><p class="sub">De menor a mayor avance. Las IIEE en 0% no tienen ningún estudiante con especialidad.</p>
-    <div class="tools"><input id="q-esp" placeholder="Buscar IE, código o distrito…"><button class="btn" id="x-esp">Descargar CSV</button><span class="count" id="n-esp"></span></div>
+    <div class="tools"><input id="q-esp" placeholder="Buscar IE, código o distrito…"><select id="s-esp"><option value="">Todos los estados</option></select><button class="btn" id="x-esp">Descargar CSV</button><span class="count" id="n-esp"></span></div>
     <div class="tw"><table class="dt"><thead><tr><th>IE</th><th class="hm">UGEL</th><th class="hm">Distrito</th><th class="r">Matric.</th><th class="r hm">Con esp.</th><th class="r">Faltan</th><th class="r">Avance</th></tr></thead><tbody id="t-esp"></tbody></table></div>
     <button class="more" id="p-esp"></button>
   </div>
@@ -255,7 +255,7 @@ table.dt{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numer
   </div>
   <div class="card" style="margin-top:16px">
     <h3>Detalle por IE y nivel</h3><p class="sub">Ordenado por estudiantes pendientes de registro, de mayor a menor</p>
-    <div class="tools"><input id="q-tal" placeholder="Buscar IE, código o distrito…"><select id="s-tal"><option value="">Todos los niveles</option></select><button class="btn" id="x-tal">Descargar CSV</button><span class="count" id="n-tal"></span></div>
+    <div class="tools"><input id="q-tal" placeholder="Buscar IE, código o distrito…"><select id="s-tal"><option value="">Todos los niveles</option></select><select id="e-tal"><option value="">Todos los estados</option></select><button class="btn" id="x-tal">Descargar CSV</button><span class="count" id="n-tal"></span></div>
     <div class="tw"><table class="dt"><thead><tr><th>IE</th><th class="hm">UGEL</th><th class="hm">Nivel</th><th class="r">Matric.</th><th class="r">Faltan</th><th class="r">Avance</th></tr></thead><tbody id="t-tal"></tbody></table></div>
     <button class="more" id="p-tal"></button>
   </div>
@@ -288,6 +288,9 @@ let PAGE = 'portada';
 D.ugels.forEach((u, i) => $('f-ugel').add(new Option(u, i)));
 D.estados.forEach((s, i) => $('s-bar').add(new Option(s, i)));
 D.niveles.forEach((s, i) => $('s-tal').add(new Option(s, i)));
+const TRAMOS = [['Sin registro (0%)', (p) => p === 0], ['Avance bajo (1% a 49%)', (p) => p > 0 && p < 50], ['Avance medio (50% a 89%)', (p) => p >= 50 && p < 90], ['Casi completo (90% a 99%)', (p) => p >= 90 && p < 100], ['Completo (100%)', (p) => p >= 100]];
+const tramoOk = (sel, m, c) => sel === '' || (m > 0 && TRAMOS[+sel][1](100 * c / m));
+['s-esp', 'e-tal'].forEach((id) => TRAMOS.forEach(([l], i) => $(id).add(new Option(l, i))));
 
 // ---------- cálculo ----------
 function calc(u) {
@@ -491,14 +494,15 @@ function renderEsp() {
   else { const pos = re.findIndex((x) => x.i === U) + 1; ins.push(['warn', '📊', ['Esta UGEL ocupa el puesto ', pos + ' de 7', ' (promedio DRELM: ', fP(ALL.epct), ').']]); }
   insights($('ins-esp'), ins);
   hbar($('c-esp-ugel'), re, {aria: 'Avance de especialidades por UGEL', max: 100, label: (r) => r.u, value: (r) => r.c.epct, vtext: (r) => fP(r.c.epct), on: (r) => r.i === U, ref: ALL.epct, refLabel: 'Promedio DRELM ' + fP(ALL.epct), tip: (r) => [`${fP(r.c.epct)} con especialidad`, `${fI(r.c.ec)} de ${fI(r.c.em)} estudiantes`, `${fI(r.c.e0)} IIEE en 0%`, 'Clic para filtrar'], click: (r) => setU(r.i === U ? -1 : r.i)});
-  const tramos = [['0% (sin registro)', (p) => p === 0, 0], ['1% a 49%', (p) => p > 0 && p < 50, 20], ['50% a 89%', (p) => p >= 50 && p < 90, 60], ['90% a 99%', (p) => p >= 90 && p < 100, 95], ['100%', (p) => p >= 100, 100]];
-  const tr = tramos.map(([l, f, ref]) => ({l, n: s.e.filter((r) => r[5] > 0 && f(100 * r[6] / r[5])).length, ref}));
-  hbar($('c-esp-tramo'), tr, {aria: 'IIEE por tramo de avance', label: (r) => r.l, value: (r) => r.n, vtext: (r) => `${fI(r.n)} IIEE`, color: (r) => lvlColor(r.ref), tip: (r) => [`${fI(r.n)} IIEE`, `${fP(pct(r.n, s.e.length))} del total`]});
+  const refs = [0, 20, 60, 95, 100], selT = $('s-esp').value;
+  const tr = TRAMOS.map(([l, f], i) => ({i, l: l.replace(/ \(.*\)$/, '').replace('Sin registro', 'Sin registro (0%)'), n: s.e.filter((r) => r[5] > 0 && f(100 * r[6] / r[5])).length, ref: refs[i]}));
+  hbar($('c-esp-tramo'), tr, {aria: 'IIEE por estado de avance', label: (r) => r.l, value: (r) => r.n, vtext: (r) => `${fI(r.n)} IIEE`, color: (r) => lvlColor(r.ref), on: (r) => selT !== '' && r.i === +selT, tip: (r) => [`${fI(r.n)} IIEE`, `${fP(pct(r.n, s.e.length))} del total`, 'Clic para filtrar el detalle'], click: (r) => { $('s-esp').value = String(r.i) === selT ? '' : String(r.i); PG.esp = 50; renderEsp(); }});
   tableEsp();
 }
 function filtEsp() {
   const q = $('q-esp').value.trim().toUpperCase();
-  return S().e.filter((r) => !q || r[4].toUpperCase().includes(q) || r[2].includes(q) || D.distritos[r[1]].includes(q))
+  const st = $('s-esp').value;
+  return S().e.filter((r) => tramoOk(st, r[5], r[6])).filter((r) => !q || r[4].toUpperCase().includes(q) || r[2].includes(q) || D.distritos[r[1]].includes(q))
     .map((r) => ({r, p: pct(r[6], r[5])})).sort((a, b) => (a.p ?? 0) - (b.p ?? 0) || b.r[5] - a.r[5]);
 }
 function tableEsp() {
@@ -539,8 +543,8 @@ function renderTalla() {
   tableTal();
 }
 function filtTal() {
-  const q = $('q-tal').value.trim().toUpperCase(), n = $('s-tal').value;
-  return S().t.filter((r) => (n === '' || r[5] === +n) && (!q || r[4].toUpperCase().includes(q) || r[2].includes(q) || D.distritos[r[1]].includes(q)))
+  const q = $('q-tal').value.trim().toUpperCase(), n = $('s-tal').value, st = $('e-tal').value;
+  return S().t.filter((r) => (n === '' || r[5] === +n) && tramoOk(st, r[6], r[7]) && (!q || r[4].toUpperCase().includes(q) || r[2].includes(q) || D.distritos[r[1]].includes(q)))
     .sort((a, b) => (b[6] - b[7]) - (a[6] - a[7]));
 }
 function tableTal() {
@@ -567,8 +571,8 @@ window.addEventListener('hashchange', route);
 $('f-ugel').addEventListener('change', (e) => setU(e.target.value === '' ? -1 : +e.target.value));
 $('m-bar-dist').addEventListener('click', () => { distAll = !distAll; renderBarreras(); });
 $('q-bar').addEventListener('input', () => { PG.bar = 50; tableBar(); }); $('s-bar').addEventListener('change', () => { PG.bar = 50; tableBar(); });
-$('q-esp').addEventListener('input', () => { PG.esp = 50; tableEsp(); });
-$('q-tal').addEventListener('input', () => { PG.tal = 50; tableTal(); }); $('s-tal').addEventListener('change', () => { PG.tal = 50; tableTal(); });
+$('q-esp').addEventListener('input', () => { PG.esp = 50; tableEsp(); }); $('s-esp').addEventListener('change', () => { PG.esp = 50; renderEsp(); });
+$('q-tal').addEventListener('input', () => { PG.tal = 50; tableTal(); }); $('s-tal').addEventListener('change', () => { PG.tal = 50; tableTal(); }); $('e-tal').addEventListener('change', () => { PG.tal = 50; tableTal(); });
 $('p-bar').addEventListener('click', () => { PG.bar += 50; tableBar(); });
 $('p-esp').addEventListener('click', () => { PG.esp += 50; tableEsp(); });
 $('p-tal').addEventListener('click', () => { PG.tal += 50; tableTal(); });
